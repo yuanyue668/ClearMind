@@ -263,30 +263,30 @@ export const SettingsModal: React.FC = () => {
               ) : (
                 <div className="space-y-3 text-xs text-zinc-600 dark:text-zinc-300">
                   <p className="leading-relaxed">
-                    项目已内置完整的 <code className="font-mono-tabular">src-tauri/</code>{' '}
-                    配置（无边框窗口、Always on Top、LogicalSize 动态形态与全局快捷键插件）。在 Windows 10/11 本地构建原生安装包：
+                    项目已内置 GitHub Actions 自动化构建流水线（
+                    <code className="font-mono-tabular">
+                      .github/workflows/release-windows.yml
+                    </code>
+                    ）及完整 <code className="font-mono-tabular">src-tauri/</code>{' '}
+                    配置，推送版本标签或手动触发即可自动产出 Windows x64{' '}
+                    <code className="font-mono-tabular">.exe</code> 产物：
                   </p>
                   <pre className="p-3.5 rounded-xl bg-zinc-950 text-zinc-200 font-mono-tabular text-[11px] overflow-x-auto leading-relaxed">
-{`# 1. 安装前端依赖与 Tauri CLI
-npm install
-npm install -D @tauri-apps/cli
+{`# 方式 A：推送 v* 标签自动构建并发布 GitHub Release (.exe + .msi)
+git tag v1.1.0
+git push origin v1.1.0
 
-# 2. 本地启动桌面开发预览
-npx tauri dev
-
-# 3. 打包 Windows .msi 与便携版 .exe 安装包
-npx tauri build`}
+# 方式 B：在 GitHub 仓库 Actions -> Build & Release Windows EXE
+#         点击 "Run workflow" 手动触发并下载 EXE 产物`}
                   </pre>
                   <p className="text-zinc-500 dark:text-zinc-400">
-                    产物输出位于{' '}
+                    流水线将同时输出便携单文件{' '}
                     <code className="font-mono-tabular">
-                      src-tauri/target/release/bundle/msi/
-                    </code>{' '}
-                    与{' '}
-                    <code className="font-mono-tabular">
-                      src-tauri/target/release/clearmind.exe
+                      ClearMind-x64-portable.exe
                     </code>
-                    。
+                    、NSIS 安装版{' '}
+                    <code className="font-mono-tabular">*-setup.exe</code> 及{' '}
+                    <code className="font-mono-tabular">.msi</code> 安装包。
                   </p>
                 </div>
               )}

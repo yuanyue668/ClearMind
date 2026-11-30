@@ -1,0 +1,90 @@
+name: Build & Release Windows EXE
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：填写发布版本号（如 v1.1.0）将同步创建 GitHub Release；留空则仅输出 Actions 下载产物'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build Tauri Windows installers & executable
+        run: npx --yes @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc
+
+      - name: Prepare release artifacts (Setup EXE + Portable EXE + MSI)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          # 1. Standalone portable executable (.exe)
+          $portableSrc = "src-tauri/target/x86_64-pc-windows-msvc/release/clearmind.exe"
+          if (Test-Path $portableSrc) {
+            Copy-Item $portableSrc "release-assets/ClearMind-x64-portable.exe"
+          } else {
+            Write-Error "Portable executable not found at $portableSrc"
+            exit 1
+          }
+
+          # 2. NSIS setup installer (.exe)
+          Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName "release-assets/$($_.Name)" }
+
+          # 3. MSI installer (.msi)
+          Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName "release-assets/$($_.Name)" }
+
+          Get-ChildItem release-assets
+
+      - name: Upload Windows EXE build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClearMind-Windows-x64-EXE
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with EXE assets
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }}
+          name: ClearMind ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }} (Windows x64)
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            release-assets/*.exe
+            release-assets/*.msi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
