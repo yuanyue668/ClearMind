@@ -1,3 +1,4 @@
+import type React from 'react';
 import type { WindowMode } from '../types/task';
 
 interface TauriInternalsWindow extends Window {
@@ -10,13 +11,13 @@ export const WINDOW_DIMENSIONS: Record<
   WindowMode,
   { width: number; height: number; label: string }
 > = {
-  STANDARD: { width: 840, height: 620, label: '标准整理窗口 (840×620)' },
+  STANDARD: { width: 960, height: 680, label: '标准整理窗口 (960×680)' },
   QUADRANT_WIDGET: {
-    width: 480,
-    height: 420,
-    label: '桌面常驻挂件 (480×420)',
+    width: 520,
+    height: 460,
+    label: '桌面常驻挂件 (520×460)',
   },
-  FOCUS_MINI_BAR: { width: 360, height: 64, label: '专注迷你条 (360×64)' },
+  FOCUS_MINI_BAR: { width: 580, height: 64, label: '专注迷你条 (580×64)' },
 };
 
 export function isTauriRuntime(): boolean {
@@ -25,26 +26,82 @@ export function isTauriRuntime(): boolean {
 }
 
 /**
- * Safely syncs window dimensions & always-on-top state when running inside Tauri v2,
- * while remaining a clean no-op in standard browser environments.
+ * Returns true when running inside the Tauri Windows binary, or when
+ * explicitly previewing edge-to-edge desktop layout via ?desktop=1.
+ */
+export function isDesktopEdgeToEdge(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isTauriRuntime()) return true;
+  try {
+    return new URLSearchParams(window.location.search).get('desktop') === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function invokeTauri(
+  cmd: string,
+  args?: Record<string, unknown>
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const invoke = (window as TauriInternalsWindow).__TAURI_INTERNALS__?.invoke;
+  if (!invoke) return false;
+  try {
+    await invoke(cmd, args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Syncs window dimensions & always-on-top state inside Tauri v2.
  */
 export async function syncNativeWindowMode(
   mode: WindowMode,
-  alwaysOnTop: boolean
+  alwaysOnTop: boolean,
+  heightOverride?: number
 ): Promise<void> {
-  if (!isTauriRuntime()) return;
-  const invoke = (window as TauriInternalsWindow).__TAURI_INTERNALS__?.invoke;
-  if (!invoke) return;
-
   const { width, height } = WINDOW_DIMENSIONS[mode];
-  try {
-    await invoke('apply_window_morphology', {
-      mode,
-      width,
-      height,
-      alwaysOnTop: mode === 'FOCUS_MINI_BAR' ? true : alwaysOnTop,
-    });
-  } catch {
-    // Graceful fallback when native command is unavailable
+  await invokeTauri('apply_window_morphology', {
+    width,
+    height: heightOverride ?? height,
+    alwaysOnTop:
+      mode === 'FOCUS_MINI_BAR'
+        ? true
+        : mode === 'QUADRANT_WIDGET'
+          ? alwaysOnTop
+          : false,
+  });
+}
+
+/**
+ * Triggers native frameless window dragging when clicking non-interactive header areas.
+ */
+export function handleTitleBarDragMouseDown(
+  e: React.MouseEvent<HTMLElement>
+): void {
+  if (e.button !== 0) return;
+  const target = e.target as HTMLElement | null;
+  if (
+    target &&
+    target.closest(
+      'button, a, input, textarea, select, label, [role="button"], [data-no-drag="true"]'
+    )
+  ) {
+    return;
   }
+  void invokeTauri('start_window_drag');
+}
+
+export async function minimizeNativeWindow(
+  fallback?: () => void
+): Promise<void> {
+  const handled = await invokeTauri('minimize_window');
+  if (!handled && fallback) fallback();
+}
+
+export async function closeNativeWindow(fallback?: () => void): Promise<void> {
+  const handled = await invokeTauri('close_window');
+  if (!handled && fallback) fallback();
 }

@@ -1,14 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Maximize2, Pin, Plus, Target } from 'lucide-react';
+import { Check, Maximize2, Minus, Pin, Plus, Target, X } from 'lucide-react';
 import { useTaskStore } from '../store/useTaskStore';
 import type { QuadrantType, TaskItem } from '../types/task';
 import { QUADRANT_META } from '../utils/funnelRules';
+import {
+  closeNativeWindow,
+  handleTitleBarDragMouseDown,
+  minimizeNativeWindow,
+} from '../utils/tauriBridge';
 
 type AssignedQuadrant = Exclude<QuadrantType, 'UNASSIGNED'>;
 const QUADRANTS: AssignedQuadrant[] = ['Q1', 'Q2', 'Q3', 'Q4'];
 
-export const DesktopWidgetMode: React.FC = () => {
+interface DesktopWidgetModeProps {
+  isDesktop?: boolean;
+}
+
+export const DesktopWidgetMode: React.FC<DesktopWidgetModeProps> = ({
+  isDesktop = false,
+}) => {
   const tasks = useTaskStore((s) => s.tasks);
   const widgetOpacity = useTaskStore((s) => s.widgetOpacity);
   const alwaysOnTop = useTaskStore((s) => s.alwaysOnTop);
@@ -17,6 +28,7 @@ export const DesktopWidgetMode: React.FC = () => {
   const setWindowMode = useTaskStore((s) => s.setWindowMode);
   const toggleTaskCompleted = useTaskStore((s) => s.toggleTaskCompleted);
   const startImmediateFocus = useTaskStore((s) => s.startImmediateFocus);
+  const toggleWindowHidden = useTaskStore((s) => s.toggleWindowHidden);
   const addTask = useTaskStore((s) => s.addTask);
 
   const [quickAddQuad, setQuickAddQuad] = useState<AssignedQuadrant | null>(
@@ -50,25 +62,33 @@ export const DesktopWidgetMode: React.FC = () => {
   return (
     <motion.div
       data-testid="desktop-quadrant-widget"
-      initial={{ opacity: 0, scale: 0.97 }}
+      initial={{ opacity: 0, scale: isDesktop ? 1 : 0.97 }}
       animate={{ opacity: widgetOpacity, scale: 1 }}
-      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="w-full max-w-[520px] min-h-[440px] rounded-2xl bg-white dark:bg-[#11151E] border border-zinc-200 dark:border-zinc-700/80 shadow-2xl flex flex-col overflow-hidden"
+      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+      className={
+        isDesktop
+          ? 'w-full h-full bg-white dark:bg-[#11151E] flex flex-col overflow-hidden'
+          : 'w-full max-w-[520px] min-h-[440px] rounded-2xl bg-white dark:bg-[#11151E] border border-zinc-200 dark:border-zinc-700/80 shadow-2xl flex flex-col overflow-hidden'
+      }
     >
-      {/* Compact Widget Chrome */}
-      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-[#151A25]">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-            ClearMind 桌面挂件
-          </span>
-          <span className="text-[11px] font-mono-tabular text-zinc-400">
-            480×420
+      {/* Draggable Compact Widget Chrome */}
+      <div
+        data-tauri-drag-region
+        onMouseDown={handleTitleBarDragMouseDown}
+        className="select-none flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-[#151A25] shrink-0"
+      >
+        <div className="flex items-center gap-2 min-w-0 cursor-move" data-tauri-drag-region>
+          <span
+            data-tauri-drag-region
+            className="text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap"
+          >
+            ClearMind 挂件
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Opacity Slider (0.7 ~ 1.0) */}
-          <label className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+          <label className="flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
             <span>透明</span>
             <input
               type="range"
@@ -78,9 +98,9 @@ export const DesktopWidgetMode: React.FC = () => {
               value={widgetOpacity}
               onChange={(e) => setWidgetOpacity(Number(e.target.value))}
               aria-label="挂件窗口透明度"
-              className="w-16 accent-blue-500 cursor-pointer"
+              className="w-14 accent-blue-500 cursor-pointer"
             />
-            <span className="font-mono-tabular w-8 text-right">
+            <span className="font-mono-tabular w-7 text-right">
               {Math.round(widgetOpacity * 100)}%
             </span>
           </label>
@@ -106,10 +126,30 @@ export const DesktopWidgetMode: React.FC = () => {
             type="button"
             onClick={() => setWindowMode('STANDARD')}
             aria-label="展开标准窗口"
-            className="p-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
+            className="p-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
             title="切换回标准整理窗口"
           >
             <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Minimize & Close */}
+          <button
+            type="button"
+            onClick={() => void minimizeNativeWindow(toggleWindowHidden)}
+            aria-label="最小化窗口"
+            className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
+            title="最小化窗口"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void closeNativeWindow(toggleWindowHidden)}
+            aria-label="关闭窗口"
+            className="p-1 rounded-md text-zinc-500 hover:text-red-500 hover:bg-red-500/12 transition-colors"
+            title="关闭窗口"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

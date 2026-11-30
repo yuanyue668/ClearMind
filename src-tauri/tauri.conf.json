@@ -14,14 +14,15 @@
       {
         "label": "main",
         "title": "ClearMind — 桌面极简专注启动器",
-        "width": 840,
-        "height": 620,
-        "minWidth": 360,
+        "width": 960,
+        "height": 680,
+        "minWidth": 460,
         "minHeight": 64,
         "center": true,
         "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
+        "transparent": false,
+        "shadow": true,
+        "alwaysOnTop": false,
         "resizable": true
       }
     ],

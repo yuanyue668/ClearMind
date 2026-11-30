@@ -61,7 +61,7 @@ export const BrainDump: React.FC = () => {
   ).length;
 
   return (
-    <div className="flex flex-col h-full min-h-[500px]">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Header & Optional 5:00 Brain Dump Countdown */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-zinc-200 dark:border-zinc-800/80">
         <div>
@@ -164,7 +164,7 @@ export const BrainDump: React.FC = () => {
       </form>
 
       {/* Live Dumped Tasks Stream */}
-      <div className="mt-5 flex-1 overflow-y-auto pr-1 min-h-[240px] max-h-[380px]">
+      <div className="mt-4 flex-1 overflow-y-auto pr-1 min-h-[180px]">
         <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 mb-2.5">
           <span>
             待分拣新事项（<span className="font-mono-tabular">{unassignedTasks.length}</span>）

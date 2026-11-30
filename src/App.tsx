@@ -5,10 +5,12 @@ import {
   Layers,
   LayoutGrid,
   Minimize2,
+  Minus,
   Moon,
   SlidersHorizontal,
   Square,
   Sun,
+  X,
 } from 'lucide-react';
 import { useTaskStore } from './store/useTaskStore';
 import type { FunnelStage, WindowMode } from './types/task';
@@ -20,7 +22,13 @@ import { FocusTimer } from './components/FocusTimer';
 import { MiniBar } from './components/MiniBar';
 import { DesktopWidgetMode } from './components/DesktopWidgetMode';
 import { SettingsModal } from './components/SettingsModal';
-import { syncNativeWindowMode } from './utils/tauriBridge';
+import {
+  closeNativeWindow,
+  handleTitleBarDragMouseDown,
+  isDesktopEdgeToEdge,
+  minimizeNativeWindow,
+  syncNativeWindowMode,
+} from './utils/tauriBridge';
 
 const FUNNEL_STEPS: { stage: FunnelStage; label: string }[] = [
   { stage: 1, label: '1. 倾倒' },
@@ -35,17 +43,17 @@ const WINDOW_MODES: {
   title: string;
   Icon: React.FC<{ className?: string }>;
 }[] = [
-  { mode: 'STANDARD', label: '标准', title: '标准整理窗口 (840×620)', Icon: Square },
+  { mode: 'STANDARD', label: '标准', title: '标准整理窗口 (960×680)', Icon: Square },
   {
     mode: 'QUADRANT_WIDGET',
     label: '挂件',
-    title: '桌面常驻四象限挂件 (480×420)',
+    title: '桌面常驻四象限挂件 (520×460)',
     Icon: Grid2x2,
   },
   {
     mode: 'FOCUS_MINI_BAR',
     label: '迷你条',
-    title: '专注迷你置顶条 (360×64)',
+    title: '专注迷你置顶条 (580×64)',
     Icon: Minimize2,
   },
 ];
@@ -86,13 +94,17 @@ export default function App() {
   const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
   const tickFocusTimer = useTaskStore((s) => s.tickFocusTimer);
 
-  // Sync Tailwind dark class on <html>
+  const isDesktop = isDesktopEdgeToEdge();
+
+  // Sync Tailwind dark class & body background to eliminate black border/flash
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
+      document.body.style.backgroundColor = '#11141B';
     } else {
       root.classList.remove('dark');
+      document.body.style.backgroundColor = '#FFFFFF';
     }
   }, [theme]);
 
@@ -127,22 +139,38 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [summonShortcut, toggleWindowHidden, toggleActiveView]);
 
+  const handleMinimize = () => {
+    void minimizeNativeWindow(toggleWindowHidden);
+  };
+
+  const handleClose = () => {
+    void closeNativeWindow(toggleWindowHidden);
+  };
+
   return (
-    <div className="min-h-screen w-full bg-[#F3F4F6] dark:bg-[#090B0F] text-zinc-900 dark:text-zinc-100 transition-colors duration-200 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 relative">
-      {/* Subtle architectural desktop grid backdrop */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 opacity-[0.035] dark:opacity-[0.045]"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
-          backgroundSize: '24px 24px',
-        }}
-      />
+    <div
+      className={
+        isDesktop
+          ? 'h-screen w-screen overflow-hidden bg-white dark:bg-[#11141B] text-zinc-900 dark:text-zinc-100 flex flex-col'
+          : 'min-h-screen w-full bg-[#F3F4F6] dark:bg-[#090B0F] text-zinc-900 dark:text-zinc-100 transition-colors duration-200 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 relative'
+      }
+    >
+      {/* Subtle architectural desktop grid backdrop (Web preview only) */}
+      {!isDesktop && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 opacity-[0.035] dark:opacity-[0.045]"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
+            backgroundSize: '24px 24px',
+          }}
+        />
+      )}
 
       {/* Hidden Launcher Summon Dock */}
       {isWindowHidden ? (
-        <div className="relative z-10 flex flex-col items-center text-center max-w-md">
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto">
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             ClearMind 主窗口已静默隐藏
           </p>
@@ -158,63 +186,85 @@ export default function App() {
           </button>
         </div>
       ) : windowMode === 'FOCUS_MINI_BAR' ? (
-        <>
-          <MiniBar />
-          <div className="relative z-10 text-center max-w-md px-4 mt-16">
-            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              已进入桌面边缘迷你置顶模式
-            </p>
-            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              上方迷你条始终置顶且不遮挡你的工作区。点击右上角展开图标或下方按钮可随时恢复标准窗口。
-            </p>
-            <div className="mt-5 flex items-center justify-center gap-2.5">
+        isDesktop ? (
+          <MiniBar isDesktop />
+        ) : (
+          <>
+            <MiniBar isDesktop={false} />
+            <div className="relative z-10 text-center max-w-md px-4 mt-16">
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                已进入桌面边缘迷你置顶模式
+              </p>
+              <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                上方迷你条始终置顶且不遮挡你的工作区。点击右上角展开图标或下方按钮可随时恢复标准窗口。
+              </p>
+              <div className="mt-5 flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setWindowMode('STANDARD')}
+                  className="px-4 py-2 text-xs font-medium rounded-lg bg-white dark:bg-[#151A24] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors"
+                >
+                  返回标准窗口
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWindowMode('QUADRANT_WIDGET')}
+                  className="px-4 py-2 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+                >
+                  切至四象限挂件
+                </button>
+              </div>
+            </div>
+          </>
+        )
+      ) : windowMode === 'QUADRANT_WIDGET' ? (
+        isDesktop ? (
+          <DesktopWidgetMode isDesktop />
+        ) : (
+          <div className="relative z-10 flex flex-col items-center gap-4 w-full">
+            <DesktopWidgetMode isDesktop={false} />
+            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <span>桌面常驻四象限挂件模式</span>
+              <span aria-hidden="true">·</span>
               <button
                 type="button"
                 onClick={() => setWindowMode('STANDARD')}
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-white dark:bg-[#151A24] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors"
+                className="text-blue-600 dark:text-blue-400 hover:underline"
               >
-                返回标准窗口
+                恢复标准窗口 (960×680)
               </button>
+              <span aria-hidden="true">·</span>
               <button
                 type="button"
-                onClick={() => setWindowMode('QUADRANT_WIDGET')}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+                onClick={() => setWindowMode('FOCUS_MINI_BAR')}
+                className="hover:text-zinc-800 dark:hover:text-zinc-200"
               >
-                切至四象限挂件
+                切至专注迷你条
               </button>
             </div>
           </div>
-        </>
-      ) : windowMode === 'QUADRANT_WIDGET' ? (
-        <div className="relative z-10 flex flex-col items-center gap-4 w-full">
-          <DesktopWidgetMode />
-          <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <span>桌面常驻四象限挂件模式</span>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => setWindowMode('STANDARD')}
-              className="text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              恢复标准窗口 (840×620)
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => setWindowMode('FOCUS_MINI_BAR')}
-              className="hover:text-zinc-800 dark:hover:text-zinc-200"
-            >
-              切至专注迷你条
-            </button>
-          </div>
-        </div>
+        )
       ) : (
         /* STANDARD DESKTOP LAUNCHER WINDOW */
-        <main className="relative z-10 w-full max-w-[1040px] rounded-2xl bg-white dark:bg-[#11141B] border border-zinc-200/90 dark:border-zinc-800/90 shadow-xl dark:shadow-2xl overflow-hidden flex flex-col min-h-[660px]">
-          {/* Clean 3-Zone Top Bar */}
-          <header className="flex items-center justify-between gap-6 px-5 sm:px-6 h-14 border-b border-zinc-200 dark:border-zinc-800/90 bg-zinc-50/70 dark:bg-[#141822]">
-            {/* Zone 1: Single-line Brand Wordmark */}
-            <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 whitespace-nowrap shrink-0">
+        <main
+          className={
+            isDesktop
+              ? 'relative z-10 w-full h-full bg-white dark:bg-[#11141B] overflow-hidden flex flex-col'
+              : 'relative z-10 w-full max-w-[1040px] rounded-2xl bg-white dark:bg-[#11141B] border border-zinc-200/90 dark:border-zinc-800/90 shadow-xl dark:shadow-2xl overflow-hidden flex flex-col min-h-[660px]'
+          }
+        >
+          {/* Draggable 3-Zone Top Title Bar with Window Controls */}
+          <header
+            data-tauri-drag-region
+            onMouseDown={handleTitleBarDragMouseDown}
+            className="select-none flex items-center justify-between gap-4 sm:gap-6 px-4 sm:px-5 h-13 border-b border-zinc-200 dark:border-zinc-800/90 bg-zinc-50/80 dark:bg-[#141822] shrink-0"
+          >
+            {/* Zone 1: Single-line Brand Wordmark (draggable area) */}
+            <span
+              data-tauri-drag-region
+              className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 whitespace-nowrap shrink-0 cursor-move"
+              title="按住拖动窗口"
+            >
               ClearMind
             </span>
 
@@ -253,8 +303,8 @@ export default function App() {
               </button>
             </nav>
 
-            {/* Zone 3: Window Morphology + Theme + Settings */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Zone 3: Window Morphology + Theme + Settings + Native Minimize/Close */}
+            <div className="flex items-center gap-1 shrink-0">
               <div
                 role="group"
                 aria-label="窗口形态切换"
@@ -286,7 +336,7 @@ export default function App() {
                 aria-label={
                   theme === 'dark' ? '切换为浅色模式' : '切换为深色模式'
                 }
-                className="p-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors"
+                className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors"
                 title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
               >
                 {theme === 'dark' ? (
@@ -300,17 +350,39 @@ export default function App() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 aria-label="打开偏好设置与打包说明"
-                className="p-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors"
+                className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors"
                 title="偏好设置与快捷键"
               >
                 <SlidersHorizontal className="w-4 h-4" />
               </button>
+
+              {/* Native Window Minimize & Close Controls */}
+              <div className="flex items-center gap-0.5 pl-1.5 ml-1 border-l border-zinc-200 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={handleMinimize}
+                  aria-label="最小化窗口"
+                  title="最小化窗口"
+                  className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="关闭窗口"
+                  title="关闭窗口"
+                  className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/12 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </header>
 
           {/* Funnel 4-Stage Stepper Sub-bar (shown in Funnel view) */}
           {activeView === 'FUNNEL' && (
-            <div className="px-5 sm:px-6 py-2.5 border-b border-zinc-200/80 dark:border-zinc-800/70 bg-white dark:bg-[#11141B] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 sm:px-6 py-2.5 border-b border-zinc-200/80 dark:border-zinc-800/70 bg-white dark:bg-[#11141B] flex flex-wrap items-center justify-between gap-3 shrink-0">
               <ol
                 aria-label="漏斗四阶段进度"
                 className="flex items-center gap-1 sm:gap-2 overflow-x-auto"
@@ -363,7 +435,7 @@ export default function App() {
           )}
 
           {/* Main Workspace Content */}
-          <div className="flex-1 p-5 sm:p-6 flex flex-col">
+          <div className="flex-1 min-h-0 p-5 sm:p-6 flex flex-col overflow-y-auto">
             <AnimatePresence mode="wait">
               {activeView === 'GLOBAL_QUADRANT' ? (
                 <motion.div
@@ -372,7 +444,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-1 flex flex-col"
+                  className="flex-1 min-h-0 flex flex-col"
                 >
                   <QuadrantMatrix mode="GLOBAL_VIEW" />
                 </motion.div>
@@ -383,7 +455,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-1 flex flex-col"
+                  className="flex-1 min-h-0 flex flex-col"
                 >
                   {funnelStage === 1 && <BrainDump />}
                   {funnelStage === 2 && <QuadrantMatrix mode="FUNNEL_TRIAGE" />}

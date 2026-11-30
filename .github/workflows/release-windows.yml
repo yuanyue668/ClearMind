@@ -2,20 +2,56 @@ name: Build & Release Windows EXE
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '可选：填写发布版本号（如 v1.1.0）将同步创建 GitHub Release；留空则仅输出 Actions 下载产物'
+        description: '可选：自定义发布版本号（如 v1.1.0）；留空时默认更新 latest 发布'
         required: false
         default: ''
 
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
-  build-windows:
+  # 阶段 1：快速校验（类型检查、单元测试、前端产物构建）
+  verify:
+    name: 1. Verify TypeScript, Tests & Web Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npx --yes tsx --test src/utils/funnelRules.test.ts
+
+      - name: Build frontend bundle
+        run: npm run build
+
+  # 阶段 2：Windows x64 原生编译与打包 (.exe / .msi)
+  build-windows-exe:
+    name: 2. Build Windows x64 EXE (Tauri)
+    needs: verify
     runs-on: windows-latest
 
     steps:
@@ -43,12 +79,11 @@ jobs:
       - name: Build Tauri Windows installers & executable
         run: npx --yes @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc
 
-      - name: Prepare release artifacts (Setup EXE + Portable EXE + MSI)
+      - name: Collect EXE & MSI artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
 
-          # 1. Standalone portable executable (.exe)
           $portableSrc = "src-tauri/target/x86_64-pc-windows-msvc/release/clearmind.exe"
           if (Test-Path $portableSrc) {
             Copy-Item $portableSrc "release-assets/ClearMind-x64-portable.exe"
@@ -57,11 +92,9 @@ jobs:
             exit 1
           }
 
-          # 2. NSIS setup installer (.exe)
           Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue |
             ForEach-Object { Copy-Item $_.FullName "release-assets/$($_.Name)" }
 
-          # 3. MSI installer (.msi)
           Get-ChildItem -Path "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue |
             ForEach-Object { Copy-Item $_.FullName "release-assets/$($_.Name)" }
 
@@ -74,15 +107,46 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
-      - name: Publish GitHub Release with EXE assets
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+  # 阶段 3：自动发布 GitHub Release（标签推送发正式版，主分支推送更新 latest 滚动版）
+  publish-release:
+    name: 3. Publish GitHub Release
+    needs: build-windows-exe
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download built EXE artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ClearMind-Windows-x64-EXE
+          path: release-assets
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.release_tag }}" ]]; then
+            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "title=ClearMind ${{ github.event.inputs.release_tag }} (Windows x64)" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "title=ClearMind ${TAG} (Windows x64)" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+            echo "title=ClearMind Latest Build (Windows x64)" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Release with EXE & MSI assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }}
-          name: ClearMind ${{ github.event.inputs.release_tag != '' && github.event.inputs.release_tag || github.ref_name }} (Windows x64)
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.title }}
           generate_release_notes: true
           draft: false
-          prerelease: false
+          prerelease: ${{ steps.meta.outputs.prerelease }}
           files: |
             release-assets/*.exe
             release-assets/*.msi
