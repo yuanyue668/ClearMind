@@ -1,0 +1,6 @@
+{
+  "name": "ClearMind 桌面极简专注启动器",
+  "description": "面向多线并行、大脑过载用户的15分钟防乱清零、四象限全局把控与单线程专注执行极简启动器。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
