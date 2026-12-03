@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   AppView,
+  CloseBehavior,
   DistractionNote,
   FocusSessionRecord,
   FunnelStage,
@@ -30,6 +31,7 @@ import {
 interface TaskStoreState extends PersistedClearMindState {
   // Ephemeral runtime UI states
   isWindowHidden: boolean;
+  isAppExited: boolean;
   twoMinuteTaskId: string | null;
   isFocusRunning: boolean;
   focusRemainingSeconds: number;
@@ -77,12 +79,15 @@ interface TaskStoreState extends PersistedClearMindState {
   setFunnelStage: (stage: FunnelStage) => void;
   setWindowMode: (mode: WindowMode) => void;
   toggleWindowHidden: () => void;
+  setWindowHidden: (hidden: boolean) => void;
+  setAppExited: (exited: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   setSummonShortcut: (shortcut: string) => void;
   setWidgetOpacity: (opacity: number) => void;
   setAlwaysOnTop: (pinned: boolean) => void;
   setFocusDurationMinutes: (minutes: number) => void;
+  setCloseBehavior: (behavior: CloseBehavior) => void;
   setSettingsOpen: (open: boolean) => void;
 
   // Data management
@@ -104,6 +109,7 @@ function extractPersisted(state: TaskStoreState): PersistedClearMindState {
     widgetOpacity: state.widgetOpacity,
     alwaysOnTop: state.alwaysOnTop,
     focusDurationMinutes: state.focusDurationMinutes,
+    closeBehavior: state.closeBehavior,
   };
 }
 
@@ -115,6 +121,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => {
   return {
     ...initial,
     isWindowHidden: false,
+    isAppExited: false,
     twoMinuteTaskId: null,
     isFocusRunning: false,
     focusRemainingSeconds: initial.focusDurationMinutes * 60,
@@ -493,7 +500,23 @@ export const useTaskStore = create<TaskStoreState>((set, get) => {
     },
 
     toggleWindowHidden: () =>
-      set((state) => ({ isWindowHidden: !state.isWindowHidden })),
+      set((state) => ({
+        isWindowHidden: !state.isWindowHidden,
+        isAppExited: false,
+      })),
+
+    setWindowHidden: (hidden) =>
+      set({
+        isWindowHidden: hidden,
+        isAppExited: false,
+      }),
+
+    setAppExited: (exited) =>
+      set({
+        isAppExited: exited,
+        isWindowHidden: false,
+        isFocusRunning: exited ? false : get().isFocusRunning,
+      }),
 
     setTheme: (theme) => {
       set({ theme });
@@ -534,6 +557,11 @@ export const useTaskStore = create<TaskStoreState>((set, get) => {
       persist();
     },
 
+    setCloseBehavior: (behavior) => {
+      set({ closeBehavior: behavior });
+      persist();
+    },
+
     setSettingsOpen: (open) => set({ isSettingsOpen: open }),
 
     clearAllTasks: () => {
@@ -551,6 +579,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => {
       set({
         ...fresh,
         isWindowHidden: false,
+        isAppExited: false,
         twoMinuteTaskId: null,
         isFocusRunning: false,
         focusRemainingSeconds: fresh.focusDurationMinutes * 60,

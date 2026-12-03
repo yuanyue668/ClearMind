@@ -28,7 +28,9 @@ export const DesktopWidgetMode: React.FC<DesktopWidgetModeProps> = ({
   const setWindowMode = useTaskStore((s) => s.setWindowMode);
   const toggleTaskCompleted = useTaskStore((s) => s.toggleTaskCompleted);
   const startImmediateFocus = useTaskStore((s) => s.startImmediateFocus);
-  const toggleWindowHidden = useTaskStore((s) => s.toggleWindowHidden);
+  const closeBehavior = useTaskStore((s) => s.closeBehavior);
+  const setWindowHidden = useTaskStore((s) => s.setWindowHidden);
+  const setAppExited = useTaskStore((s) => s.setAppExited);
   const addTask = useTaskStore((s) => s.addTask);
 
   const [quickAddQuad, setQuickAddQuad] = useState<AssignedQuadrant | null>(
@@ -135,7 +137,7 @@ export const DesktopWidgetMode: React.FC<DesktopWidgetModeProps> = ({
           {/* Minimize & Close */}
           <button
             type="button"
-            onClick={() => void minimizeNativeWindow(toggleWindowHidden)}
+            onClick={() => void minimizeNativeWindow(() => setWindowHidden(true))}
             aria-label="最小化窗口"
             className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
             title="最小化窗口"
@@ -144,10 +146,20 @@ export const DesktopWidgetMode: React.FC<DesktopWidgetModeProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => void closeNativeWindow(toggleWindowHidden)}
+            onClick={() =>
+              void closeNativeWindow(
+                closeBehavior,
+                () => setWindowHidden(true),
+                () => setAppExited(true)
+              )
+            }
             aria-label="关闭窗口"
             className="p-1 rounded-md text-zinc-500 hover:text-red-500 hover:bg-red-500/12 transition-colors"
-            title="关闭窗口"
+            title={
+              closeBehavior === 'QUIT'
+                ? '关闭并退出程序'
+                : '关闭窗口（最小化至右下角托盘）'
+            }
           >
             <X className="w-3.5 h-3.5" />
           </button>

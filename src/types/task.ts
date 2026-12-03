@@ -17,6 +17,8 @@ export type AppView = 'FUNNEL' | 'GLOBAL_QUADRANT';
 
 export type ThemeMode = 'dark' | 'light';
 
+export type CloseBehavior = 'QUIT' | 'HIDE_TO_TRAY';
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -57,4 +59,5 @@ export interface PersistedClearMindState {
   widgetOpacity: number;
   alwaysOnTop: boolean;
   focusDurationMinutes: number;
+  closeBehavior: CloseBehavior;
 }

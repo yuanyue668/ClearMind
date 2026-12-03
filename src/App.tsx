@@ -27,6 +27,7 @@ import {
   handleTitleBarDragMouseDown,
   isDesktopEdgeToEdge,
   minimizeNativeWindow,
+  syncNativeCloseBehavior,
   syncNativeWindowMode,
 } from './utils/tauriBridge';
 
@@ -80,9 +81,11 @@ export default function App() {
   const funnelStage = useTaskStore((s) => s.funnelStage);
   const windowMode = useTaskStore((s) => s.windowMode);
   const isWindowHidden = useTaskStore((s) => s.isWindowHidden);
+  const isAppExited = useTaskStore((s) => s.isAppExited);
   const theme = useTaskStore((s) => s.theme);
   const summonShortcut = useTaskStore((s) => s.summonShortcut);
   const alwaysOnTop = useTaskStore((s) => s.alwaysOnTop);
+  const closeBehavior = useTaskStore((s) => s.closeBehavior);
   const isFocusRunning = useTaskStore((s) => s.isFocusRunning);
 
   const setActiveView = useTaskStore((s) => s.setActiveView);
@@ -90,6 +93,8 @@ export default function App() {
   const setFunnelStage = useTaskStore((s) => s.setFunnelStage);
   const setWindowMode = useTaskStore((s) => s.setWindowMode);
   const toggleWindowHidden = useTaskStore((s) => s.toggleWindowHidden);
+  const setWindowHidden = useTaskStore((s) => s.setWindowHidden);
+  const setAppExited = useTaskStore((s) => s.setAppExited);
   const toggleTheme = useTaskStore((s) => s.toggleTheme);
   const setSettingsOpen = useTaskStore((s) => s.setSettingsOpen);
   const tickFocusTimer = useTaskStore((s) => s.tickFocusTimer);
@@ -112,6 +117,11 @@ export default function App() {
   useEffect(() => {
     void syncNativeWindowMode(windowMode, alwaysOnTop);
   }, [windowMode, alwaysOnTop]);
+
+  // Sync preferred close button behavior (QUIT vs HIDE_TO_TRAY) to Tauri backend
+  useEffect(() => {
+    void syncNativeCloseBehavior(closeBehavior);
+  }, [closeBehavior]);
 
   // Global 1-second focus timer tick (persists seamlessly across window modes)
   useEffect(() => {
@@ -140,11 +150,15 @@ export default function App() {
   }, [summonShortcut, toggleWindowHidden, toggleActiveView]);
 
   const handleMinimize = () => {
-    void minimizeNativeWindow(toggleWindowHidden);
+    void minimizeNativeWindow(() => setWindowHidden(true));
   };
 
   const handleClose = () => {
-    void closeNativeWindow(toggleWindowHidden);
+    void closeNativeWindow(
+      closeBehavior,
+      () => setWindowHidden(true),
+      () => setAppExited(true)
+    );
   };
 
   return (
@@ -168,23 +182,70 @@ export default function App() {
         />
       )}
 
-      {/* Hidden Launcher Summon Dock */}
-      {isWindowHidden ? (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto">
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            ClearMind 主窗口已静默隐藏
+      {/* Exited State (Web preview simulation when closeBehavior === 'QUIT') */}
+      {isAppExited ? (
+        <div
+          data-testid="app-exited-state"
+          className="relative z-10 flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto"
+        >
+          <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+            ClearMind 已退出运行
+          </p>
+          <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            在 Windows 桌面端该模式会直接结束进程；如需关闭后后台托盘驻留，可在设置中切换。
           </p>
           <button
             type="button"
-            onClick={toggleWindowHidden}
-            className="mt-4 inline-flex items-center gap-2.5 px-5 py-2.5 rounded-xl bg-white dark:bg-[#141822] border border-zinc-200 dark:border-zinc-800 shadow-lg text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:border-blue-500 transition-colors"
+            onClick={() => setAppExited(false)}
+            className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-medium text-white transition-colors"
           >
-            <span>唤醒 ClearMind</span>
-            <kbd className="px-1.5 py-0.5 text-[11px] font-mono-tabular rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-              {summonShortcut}
-            </kbd>
+            重新启动 ClearMind
           </button>
         </div>
+      ) : isWindowHidden ? (
+        <>
+          <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+              ClearMind 正在后台运行
+            </p>
+            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              点击右下角托盘图标或按 <kbd className="font-mono-tabular">{summonShortcut}</kbd> 即可重新打开窗口
+            </p>
+            <button
+              type="button"
+              onClick={() => setWindowHidden(false)}
+              className="mt-4 inline-flex items-center gap-2.5 px-5 py-2.5 rounded-xl bg-white dark:bg-[#141822] border border-zinc-200 dark:border-zinc-800 shadow-lg text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:border-blue-500 transition-colors"
+            >
+              <span>重新打开窗口</span>
+              <kbd className="px-1.5 py-0.5 text-[11px] font-mono-tabular rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                {summonShortcut}
+              </kbd>
+            </button>
+          </div>
+
+          {/* Simulated Windows bottom-right system tray icon in browser preview */}
+          <button
+            type="button"
+            data-testid="simulated-tray-icon"
+            onClick={() => setWindowHidden(false)}
+            aria-label="点击右下角托盘图标重新打开 ClearMind"
+            title="ClearMind 正在后台运行 — 点击重新打开窗口"
+            className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#141822] border border-zinc-200 dark:border-zinc-700 shadow-xl hover:border-blue-500 transition-colors"
+          >
+            <span
+              aria-hidden="true"
+              className="grid grid-cols-2 gap-0.5 w-4 h-4 p-0.5 rounded bg-[#11141B]"
+            >
+              <span className="rounded-[1px] bg-[#EF4444]" />
+              <span className="rounded-[1px] bg-[#3B82F6]" />
+              <span className="rounded-[1px] bg-[#F59E0B]" />
+              <span className="rounded-[1px] bg-[#6B7280]" />
+            </span>
+            <span className="text-xs font-medium text-zinc-800 dark:text-zinc-100 whitespace-nowrap">
+              ClearMind
+            </span>
+          </button>
+        </>
       ) : windowMode === 'FOCUS_MINI_BAR' ? (
         isDesktop ? (
           <MiniBar isDesktop />
@@ -371,7 +432,11 @@ export default function App() {
                   type="button"
                   onClick={handleClose}
                   aria-label="关闭窗口"
-                  title="关闭窗口"
+                  title={
+                    closeBehavior === 'QUIT'
+                      ? '关闭并退出程序'
+                      : '关闭窗口（最小化至右下角托盘）'
+                  }
                   className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/12 transition-colors"
                 >
                   <X className="w-4 h-4" />

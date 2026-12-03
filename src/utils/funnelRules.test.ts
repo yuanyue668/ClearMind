@@ -104,3 +104,11 @@ test('formatTimerMMSS formats zero-padded timestamps accurately', () => {
   assert.equal(formatTimerMMSS(0), '00:00');
   assert.equal(formatTimerMMSS(-10), '00:00');
 });
+
+test('normalizeCloseBehavior defaults to HIDE_TO_TRAY and accepts QUIT', async () => {
+  const { normalizeCloseBehavior } = await import('./storage');
+  assert.equal(normalizeCloseBehavior('QUIT'), 'QUIT');
+  assert.equal(normalizeCloseBehavior('HIDE_TO_TRAY'), 'HIDE_TO_TRAY');
+  assert.equal(normalizeCloseBehavior(undefined), 'HIDE_TO_TRAY');
+  assert.equal(normalizeCloseBehavior('INVALID'), 'HIDE_TO_TRAY');
+});

@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { WindowMode } from '../types/task';
+import type { CloseBehavior, WindowMode } from '../types/task';
 
 interface TauriInternalsWindow extends Window {
   __TAURI_INTERNALS__?: {
@@ -76,6 +76,16 @@ export async function syncNativeWindowMode(
 }
 
 /**
+ * Syncs the user's preferred close button action (QUIT vs HIDE_TO_TRAY) to the Rust backend
+ * so OS-level closes (Alt+F4 / taskbar close) and tray behavior stay synchronized.
+ */
+export async function syncNativeCloseBehavior(
+  behavior: CloseBehavior
+): Promise<void> {
+  await invokeTauri('set_close_behavior', { behavior });
+}
+
+/**
  * Triggers native frameless window dragging when clicking non-interactive header areas.
  */
 export function handleTitleBarDragMouseDown(
@@ -101,7 +111,16 @@ export async function minimizeNativeWindow(
   if (!handled && fallback) fallback();
 }
 
-export async function closeNativeWindow(fallback?: () => void): Promise<void> {
-  const handled = await invokeTauri('close_window');
-  if (!handled && fallback) fallback();
+export async function closeNativeWindow(
+  behavior: CloseBehavior,
+  onHideToTrayFallback?: () => void,
+  onQuitFallback?: () => void
+): Promise<void> {
+  const handled = await invokeTauri('close_window', { behavior });
+  if (handled) return;
+  if (behavior === 'QUIT') {
+    onQuitFallback?.();
+  } else {
+    onHideToTrayFallback?.();
+  }
 }

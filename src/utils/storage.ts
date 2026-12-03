@@ -1,6 +1,10 @@
-import type { PersistedClearMindState, TaskItem } from '../types/task';
+import type { CloseBehavior, PersistedClearMindState, TaskItem } from '../types/task';
 
 export const STORAGE_KEY = 'clearmind_desktop_state_v1';
+
+export function normalizeCloseBehavior(value: unknown): CloseBehavior {
+  return value === 'QUIT' ? 'QUIT' : 'HIDE_TO_TRAY';
+}
 
 export function buildSeedTasks(baseTime: number = Date.now()): TaskItem[] {
   return [
@@ -115,6 +119,7 @@ export function getInitialPersistedState(): PersistedClearMindState {
     widgetOpacity: 0.94,
     alwaysOnTop: true,
     focusDurationMinutes: 25,
+    closeBehavior: 'HIDE_TO_TRAY',
   };
 }
 
@@ -173,6 +178,7 @@ export function loadPersistedState(): PersistedClearMindState {
         parsed.focusDurationMinutes <= 60
           ? parsed.focusDurationMinutes
           : 25,
+      closeBehavior: normalizeCloseBehavior(parsed.closeBehavior),
     };
   } catch {
     return getInitialPersistedState();

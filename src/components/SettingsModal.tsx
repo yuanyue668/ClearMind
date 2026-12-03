@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Keyboard,
+  LogOut,
   Monitor,
+  PanelBottomClose,
   RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
 import { useTaskStore } from '../store/useTaskStore';
+import type { CloseBehavior } from '../types/task';
 
 const SHORTCUT_PRESETS = [
   'Alt+Space',
@@ -31,6 +34,8 @@ export const SettingsModal: React.FC = () => {
   const setAlwaysOnTop = useTaskStore((s) => s.setAlwaysOnTop);
   const widgetOpacity = useTaskStore((s) => s.widgetOpacity);
   const setWidgetOpacity = useTaskStore((s) => s.setWidgetOpacity);
+  const closeBehavior = useTaskStore((s) => s.closeBehavior);
+  const setCloseBehavior = useTaskStore((s) => s.setCloseBehavior);
   const resetDemoData = useTaskStore((s) => s.resetDemoData);
   const clearAllTasks = useTaskStore((s) => s.clearAllTasks);
 
@@ -209,6 +214,73 @@ export const SettingsModal: React.FC = () => {
                           }`}
                         />
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Close Button Behavior (Quit vs Hide to System Tray) */}
+                  <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                    <span
+                      id="close-behavior-label"
+                      className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                    >
+                      点击关闭按钮时
+                    </span>
+                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      自定义点击右上角关闭（×）时的窗口行为
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-labelledby="close-behavior-label"
+                      className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                    >
+                      {(
+                        [
+                          {
+                            value: 'HIDE_TO_TRAY' as CloseBehavior,
+                            title: '仅关闭窗口，后台运行',
+                            desc: '最小化至右下角托盘，点击托盘图标可重新打开',
+                            Icon: PanelBottomClose,
+                          },
+                          {
+                            value: 'QUIT' as CloseBehavior,
+                            title: '直接退出程序',
+                            desc: '完全结束 ClearMind 进程，不保留后台驻留',
+                            Icon: LogOut,
+                          },
+                        ] as const
+                      ).map(({ value, title, desc, Icon }) => {
+                        const selected = closeBehavior === value;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => setCloseBehavior(value)}
+                            className={`text-left p-3 rounded-xl border transition-colors ${
+                              selected
+                                ? 'border-blue-500 bg-blue-500/10 text-zinc-900 dark:text-zinc-100'
+                                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0D1018] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Icon
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  selected
+                                    ? 'text-blue-600 dark:text-blue-400'
+                                    : 'text-zinc-400'
+                                }`}
+                              />
+                              <span className="text-xs font-semibold">
+                                {title}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                              {desc}
+                            </p>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
